@@ -1,0 +1,3 @@
+sarvam-agents-client
+fastapi
+uvicorn
