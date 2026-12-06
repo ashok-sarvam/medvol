@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MedVol · Scan bill or report</title>
+<link rel="stylesheet" href="/static/style.css">
+<style>
+  .wrap { max-width: 900px; margin: 0 auto; padding: 16px; display: grid; gap: 16px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px; }
+  .card h2 { margin: 0 0 4px; font-size: 18px; }
+  .sub { color: var(--muted); font-size: 13px; margin: 0 0 14px; }
+  .types { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+  .types label { cursor: pointer; }
+  .types input { position: absolute; opacity: 0; pointer-events: none; }
+  .types span { display: inline-block; padding: 7px 14px; border-radius: 999px; border: 1px solid var(--line); font-size: 14px; }
+  .types input:checked + span { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); font-weight: 600; }
+  .types input:focus-visible + span { outline: 2px solid var(--accent); }
+  #drop {
+    border: 2px dashed var(--line); border-radius: 12px; padding: 28px 16px; text-align: center; cursor: pointer;
+    color: var(--muted); transition: border-color .15s, background .15s;
+  }
+  #drop.over, #drop:hover { border-color: var(--accent); background: var(--accent-soft); }
+  #drop strong { color: var(--ink); }
+  #preview { display: none; align-items: center; gap: 14px; margin-top: 12px; }
+  #preview img { max-height: 120px; max-width: 160px; border-radius: 8px; border: 1px solid var(--line); object-fit: contain; background: var(--bg); }
+  #preview .pdf { width: 90px; height: 110px; display: grid; place-items: center; border-radius: 8px; background: var(--accent-soft); color: var(--accent); font-weight: 700; }
+  #preview .meta { font-size: 14px; } #preview .meta div { color: var(--muted); font-size: 12px; }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 14px; }
+  .row label, .full label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 4px; }
+  .row select, .full input { width: 100%; }
+  .full { margin-top: 12px; }
+  .actions { display: flex; gap: 8px; margin-top: 16px; align-items: center; }
+  #analyze { padding: 10px 18px; }
+  .steps { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+  .step { font-size: 13px; padding: 5px 10px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
+  .step.active { border-color: var(--accent); color: var(--accent); }
+  .step.done { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
+  .step.active::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); margin-right: 6px; animation: blink 1.2s infinite; }
+  .step.done::before { content: '✓ '; }
+  details { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 10px; }
+  summary { cursor: pointer; color: var(--muted); font-size: 14px; }
+  pre { white-space: pre-wrap; font-size: 12.5px; background: var(--bg); padding: 12px; border-radius: 8px; max-height: 360px; overflow: auto; }
+  #results { display: none; }
+  .result-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+  .result-head h2 { flex: 1; }
+  @media (max-width: 600px) { .row { grid-template-columns: 1fr; } nav { margin-left: 0; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="logo" aria-hidden="true">+</div>
+  <div>
+    <h1>MedVol</h1>
+    <p>Powered by Sarvam AI</p>
+  </div>
+  <nav>
+    <a href="/scan.html" class="active">Scan bill / report</a>
+    <a href="/chat.html">Medical chat</a>
+  </nav>
+</header>
+
+<main>
+  <div class="disclaimer" role="note">
+    MedVol explains documents and flags billing issues; it does not diagnose. Check medical decisions with your doctor
+    and billing disputes with the hospital or your insurer. Emergency: <strong>108 / 112</strong>.
+  </div>
+
+  <div class="wrap">
+    <form class="card" id="form">
+      <h2>Scan a medical document</h2>
+      <p class="sub">Sarvam Vision reads the document, then Sarvam-105B analyses it.</p>
+
+      <div class="types" role="radiogroup" aria-label="Document type">
+        <label><input type="radio" name="doc_type" value="bill" checked><span>🧾 Hospital / pharmacy bill</span></label>
+        <label><input type="radio" name="doc_type" value="report"><span>🧪 Lab or medical report</span></label>
+        <label><input type="radio" name="doc_type" value="prescription"><span>💊 Prescription</span></label>
+      </div>
+
+      <div id="drop" tabindex="0" role="button" aria-label="Choose a file">
+        <div style="font-size:28px">📄</div>
+        <div><strong>Drop a photo or PDF here</strong>, or click to choose · take a photo on mobile</div>
+        <div style="font-size:12px;margin-top:4px">PDF, PNG, JPEG or TIFF, up to 20 MB</div>
+      </div>
+      <input type="file" id="file" accept="application/pdf,image/png,image/jpeg,image/tiff" hidden>
+      <div id="preview"></div>
+
+      <div class="row">
+        <div>
+          <label for="language">Document language</label>
+          <select id="language">
+            <option value="en-IN">English</option>
+            <option value="hi-IN">Hindi</option>
+            <option value="bn-IN">Bengali</option>
+            <option value="ta-IN">Tamil</option>
+            <option value="te-IN">Telugu</option>
+            <option value="kn-IN">Kannada</option>
+            <option value="ml-IN">Malayalam</option>
+            <option value="mr-IN">Marathi</option>
+            <option value="gu-IN">Gujarati</option>
+            <option value="pa-IN">Punjabi</option>
+            <option value="od-IN">Odia</option>
+            <option value="indic">Mixed Indian languages</option>
+          </select>
+        </div>
+        <div>
+          <label for="reply_language">Explain it in</label>
+          <select id="reply_language">
+            <option>English</option><option>Hindi</option><option>Bengali</option><option>Tamil</option>
+            <option>Telugu</option><option>Kannada</option><option>Malayalam</option><option>Marathi</option>
+            <option>Gujarati</option><option>Punjabi</option><option>Odia</option>
+          </select>
+        </div>
+      </div>
+      <div class="full">
+        <label for="notes">Anything we should know? (optional)</label>
+        <input type="text" id="notes" maxlength="2000" placeholder="e.g. Insurance policy with ₹5,000/day room-rent cap; 3-day stay">
+      </div>
+
+      <div class="actions">
+        <button id="analyze" class="primary" type="submit" disabled>Analyse document</button>
+        <span id="hint" class="notice">Choose a file to start.</span>
+      </div>
+    </form>
+
+    <section class="card" id="results" aria-live="polite">
+      <div class="result-head">
+        <h2>Analysis</h2>
+        <button type="button" id="copy" disabled>Copy</button>
+      </div>
+      <div class="steps">
+        <span class="step" id="step-upload">Uploaded</span>
+        <span class="step" id="step-vision">Reading with Sarvam Vision</span>
+        <span class="step" id="step-analysis">Analysing with Sarvam-105B</span>
+      </div>
+      <div id="analysis" class="md"></div>
+      <details id="ocrBox" hidden>
+        <summary>Text read from the document</summary>
+        <pre id="ocr"></pre>
+      </details>
+    </section>
+  </div>
+</main>
+
+<script src="/static/common.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const fileInput = $('file'), drop = $('drop'), preview = $('preview');
+const analyzeBtn = $('analyze'), hint = $('hint');
+let chosen = null, busy = false, analysis = '';
+
+const placeholders = {
+  bill: 'e.g. Insurance policy with ₹5,000/day room-rent cap; 3-day stay',
+  report: 'e.g. Age 52, diabetic, on metformin',
+  prescription: 'e.g. Allergic to penicillin',
+};
+document.querySelectorAll('input[name=doc_type]').forEach(r =>
+  r.addEventListener('change', () => { $('notes').placeholder = placeholders[r.value]; }));
+
+function pick(file) {
+  if (!file) return;
+  const ok = ['application/pdf', 'image/png', 'image/jpeg', 'image/tiff'].includes(file.type);
+  if (!ok) { hint.textContent = 'Please choose a PDF, PNG, JPEG or TIFF file.'; return; }
+  if (file.size > 20 * 1024 * 1024) { hint.textContent = 'That file is larger than 20 MB.'; return; }
+  chosen = file;
+  const size = file.size > 1e6 ? (file.size / 1e6).toFixed(1) + ' MB' : Math.ceil(file.size / 1e3) + ' KB';
+  const thumb = file.type.startsWith('image/') && file.type !== 'image/tiff'
+    ? `<img alt="" src="${URL.createObjectURL(file)}">` : `<div class="pdf">${file.type === 'application/pdf' ? 'PDF' : 'TIFF'}</div>`;
+  preview.innerHTML = `${thumb}<div class="meta">${esc(file.name)}<div>${size}</div></div>`;
+  preview.style.display = 'flex';
+  analyzeBtn.disabled = busy; hint.textContent = '';
+}
+
+drop.addEventListener('click', () => fileInput.click());
+drop.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fileInput.click(); } });
+fileInput.addEventListener('change', () => pick(fileInput.files[0]));
+['dragenter', 'dragover'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add('over'); }));
+['dragleave', 'drop'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove('over'); }));
+drop.addEventListener('drop', e => pick(e.dataTransfer.files[0]));
+
+function setStep(name, state) { const el = $('step-' + name); el.classList.remove('active', 'done'); if (state) el.classList.add(state); }
+
+$('form').addEventListener('submit', async e => {
+  e.preventDefault();
+  if (!chosen || busy) return;
+  busy = true; analyzeBtn.disabled = true; analysis = ''; $('copy').disabled = true;
+  $('results').style.display = 'block';
+  ['upload', 'vision', 'analysis'].forEach(s => setStep(s, null));
+  setStep('upload', 'active');
+  $('ocrBox').hidden = true; $('ocr').textContent = '';
+  const out = $('analysis'); const extras = [];
+  out.innerHTML = TYPING;
+  const paint = () => { out.innerHTML = (analysis ? renderMarkdown(analysis) : TYPING) + extras.join(''); };
+  $('results').scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+  const fd = new FormData();
+  fd.append('file', chosen);
+  fd.append('doc_type', document.querySelector('input[name=doc_type]:checked').value);
+  fd.append('language', $('language').value);
+  fd.append('reply_language', $('reply_language').value);
+  fd.append('notes', $('notes').value);
+
+  try {
+    await postSSE('/api/scan', { body: fd }, ev => {
+      if (ev.type === 'stage' && ev.stage === 'vision') { setStep('upload', 'done'); setStep('vision', 'active'); }
+      else if (ev.type === 'ocr') { $('ocr').textContent = ev.text; $('ocrBox').hidden = false; }
+      else if (ev.type === 'stage' && ev.stage === 'analysis') { setStep('vision', 'done'); setStep('analysis', 'active'); }
+      else if (ev.type === 'text') { analysis += ev.delta; paint(); }
+      else if (ev.type === 'notice') { extras.push(`<div class="notice">${esc(ev.message)}</div>`); paint(); }
+      else if (ev.type === 'error') { extras.push(`<div class="error">${esc(ev.message)}</div>`); paint(); }
+    });
+    if (analysis) setStep('analysis', 'done');
+  } catch (err) {
+    extras.push(`<div class="error">Could not reach the server: ${esc(err.message)}</div>`);
+  } finally {
+    document.querySelectorAll('.step.active').forEach(el => el.classList.remove('active'));
+    if (!analysis && !extras.length) extras.push('<div class="error">No analysis was returned.</div>');
+    paint();
+    busy = false; analyzeBtn.disabled = !chosen; $('copy').disabled = !analysis;
+  }
+});
+
+$('copy').addEventListener('click', async () => {
+  await navigator.clipboard.writeText(analysis);
+  $('copy').textContent = 'Copied'; setTimeout(() => { $('copy').textContent = 'Copy'; }, 1500);
+});
+</script>
+</body>
+</html>
