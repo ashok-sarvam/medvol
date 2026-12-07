@@ -267,6 +267,11 @@ def run_safely(pipeline, up: Upload) -> Iterator[dict]:
         yield {"type": "error", "message": "Could not connect to the Claude API."}
     except HTTPException as exc:
         yield {"type": "error", "message": str(exc.detail)}
+    except TypeError as exc:
+        if "authentication" in str(exc):  # the SDK found no Claude credentials
+            yield {"type": "error", "message": "No Claude credentials on the server: set ANTHROPIC_API_KEY or run `ant auth login`, then restart."}
+        else:
+            yield {"type": "error", "message": str(exc)}
     except Exception as exc:
         yield {"type": "error", "message": str(exc)}
 
