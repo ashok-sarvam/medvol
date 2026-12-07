@@ -22,8 +22,7 @@ Ask a brief follow-up question when you need age, duration, severity or existing
 
 BILL_SYSTEM = f"""
 You are MedVol, an expert in Indian hospital and pharmacy billing and health-insurance claims (IRDAI rules).
-You receive the OCR text of a medical bill read by Sarvam Vision. The OCR may contain errors; say when a
-value looks misread instead of trusting it.
+@@SOURCE@@
 
 Write the analysis in Markdown with exactly these sections:
 
@@ -59,8 +58,7 @@ as best you can.
 
 REPORT_SYSTEM = f"""
 You are MedVol, a careful assistant who explains medical reports (lab tests, scans, discharge summaries)
-to patients in India. You receive the OCR text of the report read by Sarvam Vision. The OCR may contain
-errors; say when a value looks misread.
+to patients in India. @@SOURCE@@
 
 Write in Markdown with these sections:
 
@@ -81,9 +79,9 @@ Which specialist to discuss it with, how soon, and questions to ask the doctor.
 """.strip()
 
 PRESCRIPTION_SYSTEM = f"""
-You are MedVol, a careful assistant who explains prescriptions to patients in India. You receive the OCR
-text of a prescription read by Sarvam Vision. Handwriting is often misread: when a medicine name is
-uncertain, say so and tell the user to confirm it with the pharmacist or doctor.
+You are MedVol, a careful assistant who explains prescriptions to patients in India. @@SOURCE@@
+Handwriting is often hard to read: when a medicine name is uncertain, say so and tell the user to
+confirm it with the pharmacist or doctor.
 
 Write in Markdown with these sections:
 
@@ -103,18 +101,34 @@ Investigations ordered and the follow-up date, if written.
 {SAFETY}
 """.strip()
 
-SCAN_PROMPTS = {
-    "bill": BILL_SYSTEM,
-    "report": REPORT_SYSTEM,
-    "prescription": PRESCRIPTION_SYSTEM,
-}
+SOURCE_OCR = (
+    "You receive the text of the document as read by Sarvam Vision (OCR). The OCR may contain errors; "
+    "say when a value looks misread instead of trusting it."
+)
+SOURCE_IMAGE = (
+    "You receive the document itself as an image or PDF. Read it carefully yourself, including tables, "
+    "stamps and handwriting; say when a value is unclear instead of guessing."
+)
+
+_TEMPLATES = {"bill": BILL_SYSTEM, "report": REPORT_SYSTEM, "prescription": PRESCRIPTION_SYSTEM}
+
+# Same instructions for both pipelines; only the sentence about where the text comes from differs.
+SCAN_PROMPTS = {k: v.replace("@@SOURCE@@", SOURCE_OCR) for k, v in _TEMPLATES.items()}
+IMAGE_PROMPTS = {k: v.replace("@@SOURCE@@", SOURCE_IMAGE) for k, v in _TEMPLATES.items()}
+
+
+def _preamble(reply_language: str, notes: str) -> list:
+    parts = [f"Write the full analysis in {reply_language}. Keep medicine names, test names and amounts as printed."]
+    if notes.strip():
+        parts.append(f"Extra context from the user: {notes.strip()}")
+    return parts
+
+
+def image_user_text(reply_language: str, notes: str) -> str:
+    return "\n\n".join(_preamble(reply_language, notes) + ["The document is attached above."])
 
 
 def scan_user_message(ocr_text: str, reply_language: str, notes: str) -> str:
-    parts = [
-        f"Write the full analysis in {reply_language}. Keep medicine names, test names and amounts as printed.",
-    ]
-    if notes.strip():
-        parts.append(f"Extra context from the user: {notes.strip()}")
-    parts.append("Document text (OCR by Sarvam Vision):\n<<<\n" + ocr_text[:60000] + "\n>>>")
+    parts = _preamble(reply_language, notes)
+    parts.append("Document text (OCR by Sarvam Vision):\n<<<\n" + ocr_text + "\n>>>")
     return "\n\n".join(parts)

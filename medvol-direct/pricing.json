@@ -1,0 +1,16 @@
+{
+  "_note": "Prices used by /compare.html. Claude prices are Anthropic's list prices for claude-opus-5-5 (USD per million tokens). Fill in the Sarvam prices from your Sarvam plan (INR) and the USD to INR rate; null means not set. The page also lets you edit these in the browser.",
+  "usd_to_inr": null,
+  "sarvam": {
+    "currency": "INR",
+    "vision_per_page": null,
+    "llm_input_per_million": null,
+    "llm_output_per_million": null
+  },
+  "claude": {
+    "currency": "USD",
+    "model": "claude-opus-5-5",
+    "input_per_million": 4.0,
+    "output_per_million": 20.0
+  }
+}
