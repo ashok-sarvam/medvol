@@ -59,3 +59,51 @@ Notes:
 `POST /api/scan/{sarvam|claude|compare}` (multipart: `file`, `doc_type`, `language`, `reply_language`, `notes`)
 streams server-sent events: `stage`, `ocr` (Sarvam only), `thinking`, `text`, `notice`, `error`, `usage`, and
 finally `done`. Every event carries `side` (`sarvam` or `claude`). `GET /api/pricing` returns `pricing.json`.
+
+## MCP server
+
+`mcp_server.py` exposes MedVol to any MCP client (Claude Desktop, Claude Code, ...). It uses the same pipelines
+as the web app.
+
+| Tool | What it does |
+|---|---|
+| `analyze_medical_document` | Analyse a bill / report / prescription. Input: `file_path` (inside `MEDVOL_DOCS_DIR`) **or** `file_base64` + `mime_type`; `doc_type` (`bill`, `report`, `prescription`); `engine` (`sarvam`, `claude`, `compare`); `language`, `reply_language`, `notes`. Returns the analysis, the Sarvam OCR text, tokens, time and cost for each engine. |
+| `medical_chat` | Ask the medical assistant (sarvam-105b). Optional `history` of earlier turns. |
+| `get_pricing` | The prices used for the cost figures. |
+
+`file_path` can only read files inside `MEDVOL_DOCS_DIR` (default: the folder the server starts in), so a client
+can't make it read anything else on your machine.
+
+**Claude Code:**
+
+```bash
+claude mcp add medvol \
+  -e SARVAM_API_KEY=... -e ANTHROPIC_API_KEY=... -e MEDVOL_DOCS_DIR=$HOME/medical-docs \
+  -- python3 /full/path/to/medvol-direct/mcp_server.py
+```
+
+**Claude Desktop** (`claude_desktop_config.json`):
+
+```json
+{
+  "mcpServers": {
+    "medvol": {
+      "command": "python3",
+      "args": ["/full/path/to/medvol-direct/mcp_server.py"],
+      "env": {
+        "SARVAM_API_KEY": "...",
+        "ANTHROPIC_API_KEY": "...",
+        "MEDVOL_DOCS_DIR": "/Users/you/medical-docs"
+      }
+    }
+  }
+}
+```
+
+Use the `python3` that has the requirements installed (a virtualenv's full path works).
+
+**Over HTTP** (streamable HTTP at `http://127.0.0.1:8002/mcp`):
+
+```bash
+python3 mcp_server.py --http
+```
